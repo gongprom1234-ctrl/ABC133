@@ -1,0 +1,126 @@
+-- ==========================================
+-- ระบบส่งยูนิตเข้ากระเป๋าตามชื่อ (สำหรับพัฒนาเกมใน Roblox Studio)
+-- วิธีใช้: นำไปวางใน ServerScriptService
+-- เตรียมตัวละคร: นำโมเดลหรือ Tool ยูนิตไปไว้ใน ServerStorage
+-- ==========================================
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
+
+-- 1. สร้าง RemoteEvent สำหรับรับชื่อยูนิตจากหน้าจอผู้เล่น
+local sendUnitEvent = ReplicatedStorage:FindFirstChild("SendUnitToBagEvent")
+if not sendUnitEvent then
+	sendUnitEvent = Instance.new("RemoteEvent")
+	sendUnitEvent.Name = "SendUnitToBagEvent"
+	sendUnitEvent.Parent = ReplicatedStorage
+end
+
+-- 2. สร้างหน้าต่าง UI ภาษาไทยให้ผู้เล่นเมื่อเข้าเกม
+Players.PlayerAdded:Connect(function(player)
+	local playerGui = player:WaitForChild("PlayerGui")
+	if playerGui:FindFirstChild("UnitSenderThaiGui") then return end
+
+	local screenGui = Instance.new("ScreenGui")
+	screenGui.Name = "UnitSenderThaiGui"
+	screenGui.ResetOnSpawn = false
+	screenGui.Parent = playerGui
+
+	local frame = Instance.new("Frame")
+	frame.Size = UDim2.new(0, 260, 0, 155)
+	frame.Position = UDim2.new(0.02, 0, 0.35, 0)
+	frame.BackgroundColor3 = Color3.fromRGB(30, 32, 42)
+	frame.BorderSizePixel = 0
+	frame.Parent = screenGui
+
+	local title = Instance.new("TextLabel")
+	title.Size = UDim2.new(1, 0, 0, 34)
+	title.BackgroundColor3 = Color3.fromRGB(20, 22, 30)
+	title.TextColor3 = Color3.fromRGB(255, 255, 255)
+	title.Font = Enum.Font.GothamBold
+	title.TextSize = 15
+	title.Text = "ส่งยูนิตเข้ากระเป๋า 🎒"
+	title.Parent = frame
+
+	-- ช่องพิมพ์ชื่อตัวละคร/ยูนิต
+	local nameBox = Instance.new("TextBox")
+	nameBox.Size = UDim2.new(0.9, 0, 0, 36)
+	nameBox.Position = UDim2.new(0.05, 0, 0, 46)
+	nameBox.BackgroundColor3 = Color3.fromRGB(45, 48, 62)
+	nameBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+	nameBox.PlaceholderText = "พิมพ์ชื่อตัวในแมพ (เช่น Cameraman)"
+	nameBox.PlaceholderColor3 = Color3.fromRGB(170, 175, 190)
+	nameBox.Font = Enum.Font.Gotham
+	nameBox.TextSize = 14
+	nameBox.Text = ""
+	nameBox.ClearTextOnFocus = false
+	nameBox.Parent = frame
+
+	-- ปุ่มกดส่งเพื่อให้ตัวเด้งเข้ากระเป๋า
+	local sendBtn = Instance.new("TextButton")
+	sendBtn.Size = UDim2.new(0.9, 0, 0, 38)
+	sendBtn.Position = UDim2.new(0.05, 0, 0, 96)
+	sendBtn.BackgroundColor3 = Color3.fromRGB(46, 204, 113)
+	sendBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	sendBtn.Font = Enum.Font.GothamBold
+	sendBtn.TextSize = 15
+	sendBtn.Text = "กดส่งเข้ากระเป๋า"
+	sendBtn.Parent = frame
+
+	-- ป้ายสถานะแจ้งผลสั้นๆ
+	local statusLabel = Instance.new("TextLabel")
+	statusLabel.Size = UDim2.new(0.9, 0, 0, 16)
+	statusLabel.Position = UDim2.new(0.05, 0, 0, 136)
+	statusLabel.BackgroundTransparency = 1
+	statusLabel.TextColor3 = Color3.fromRGB(220, 220, 220)
+	statusLabel.Font = Enum.Font.Gotham
+	statusLabel.TextSize = 12
+	statusLabel.Text = ""
+	statusLabel.Parent = frame
+
+	sendBtn.MouseButton1Click:Connect(function()
+		local targetName = nameBox.Text
+		if targetName and targetName ~= "" then
+			sendUnitEvent:FireServer(targetName)
+			statusLabel.Text = "กำลังส่ง: " .. targetName
+		else
+			statusLabel.Text = "กรุณาพิมพ์ชื่อก่อนกดส่ง"
+		end
+	end)
+end)
+
+-- 3. ตรวจสอบและส่งยูนิตเข้า Backpack ฝั่ง Server
+sendUnitEvent.OnServerEvent:Connect(function(player, unitName)
+	if type(unitName) ~= "string" then return end
+
+	-- ค้นหายูนิตใน ServerStorage ตามชื่อที่พิมพ์ (ไม่สนตัวพิมพ์เล็ก/ใหญ่)
+	local foundTemplate = nil
+	local lowerTarget = string.lower(unitName)
+
+	for _, item in ipairs(ServerStorage:GetChildren()) do
+		if string.lower(item.Name) == lowerTarget then
+			foundTemplate = item
+			break
+		end
+	end
+
+	local backpack = player:FindFirstChild("Backpack")
+	if not foundTemplate or not backpack then return end
+
+	-- หากเป็น Tool ให้โคลนเข้า Backpack โดยตรง
+	if foundTemplate:IsA("Tool") then
+		local cloneTool = foundTemplate:Clone()
+		cloneTool.Parent = backpack
+	-- หากเป็น Model ให้สร้าง Tool ครอบเพื่อให้ถือและเด้งเข้าช่องกระเป๋าได้
+	elseif foundTemplate:IsA("Model") then
+		local wrapperTool = Instance.new("Tool")
+		wrapperTool.Name = foundTemplate.Name
+		wrapperTool.RequiresHandle = false
+
+		local clonedModel = foundTemplate:Clone()
+		clonedModel.Name = "UnitModel"
+		clonedModel.Parent = wrapperTool
+
+		wrapperTool.Parent = backpack
+	end
+end)
